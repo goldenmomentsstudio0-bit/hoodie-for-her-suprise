@@ -47,12 +47,12 @@ h1,h2{font-family:"Cormorant Garamond",Georgia,serif;margin:0;line-height:1.05;f
 
 /* Music Controls & In-Page Player */
 .snd-btn{position:fixed;top:calc(14px + env(safe-area-inset-top,0px));right:14px;z-index:80;border:1.5px solid var(--line);background:var(--glass);color:var(--ink);backdrop-filter:blur(10px);border-radius:999px;padding:8px 13px;font:500 13px Jost,sans-serif;cursor:pointer;box-shadow:0 8px 20px rgba(0,0,0,.35)}
-.yt-box{
+.media-box{
   position:fixed;
   bottom:calc(12px + env(safe-area-inset-bottom,0px));
   right:12px;
   z-index:85;
-  width:min(290px,calc(100vw - 24px));
+  width:min(300px,calc(100vw - 24px));
   background:var(--glass);
   border:1.5px solid var(--line);
   color:var(--ink);
@@ -63,11 +63,13 @@ h1,h2{font-family:"Cormorant Garamond",Georgia,serif;margin:0;line-height:1.05;f
   box-shadow:0 12px 28px rgba(0,0,0,.48);
   display:none
 }
-.yt-box.on{display:block}
-.yt-head{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--mute);padding:0 4px 6px;gap:8px}
-.yt-close{background:none;border:0;color:var(--ink);font-size:15px;line-height:1;cursor:pointer;padding:2px 6px}
-.yt-frame-wrap{position:relative;width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#090714}
-.yt-frame-wrap iframe{width:100%;height:100%;border:0;display:block}
+.media-box.on{display:block}
+.media-head{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--mute);padding:0 4px 6px;gap:8px}
+.media-close{background:none;border:0;color:var(--ink);font-size:15px;line-height:1;cursor:pointer;padding:2px 6px}
+.media-frame-wrap{position:relative;width:100%;border-radius:12px;overflow:hidden;background:#090714}
+.media-frame-wrap.is-yt{aspect-ratio:16/9}
+.media-frame-wrap.is-sp{height:84px}
+.media-frame-wrap iframe{width:100%;height:100%;border:0;display:block}
 
 #app{max-width:520px;margin:0 auto;padding:16px 18px 84px;position:relative;z-index:1}
 .scr{animation:in .6s cubic-bezier(.2,.8,.3,1)}
@@ -93,6 +95,7 @@ h1{font-size:clamp(34px,9vw,48px);text-align:center;font-weight:700;overflow-wra
 .glass{background:var(--glass);border:1px solid var(--line);border-radius:26px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 18px 44px rgba(5,8,25,.4);padding:18px;margin-top:14px;overflow:hidden}
 .glass h2{font-size:28px;margin-bottom:2px}.glass>p{margin:0 0 6px;color:var(--mute);font-size:14.5px}
 label{display:block;font-weight:500;font-size:14px;margin:14px 0 6px}
+.meta-note{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--mute);margin-top:4px}
 input[type=text],textarea{width:100%;border:1.5px solid var(--line);background:#120e24;color:var(--ink);border-radius:14px;padding:12px 14px;font:inherit;overflow-wrap:anywhere;word-break:break-word}
 textarea{min-height:130px;resize:vertical}
 input[type=range]{width:100%;accent-color:#ff8fa3;cursor:pointer;margin-top:4px}
@@ -153,16 +156,17 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 <body>
 <div class="au" aria-hidden="true"><div class="ob o1"></div><div class="ob o2"></div><div class="ob o3"></div></div>
 <button class="snd-btn" id="sndBtn" type="button" aria-pressed="false">♪ Music: Off</button>
-<div class="yt-box" id="ytBox" aria-label="In-page song player">
-  <div class="yt-head">
-    <span>♪ Playing inside page</span>
-    <button class="yt-close" id="ytClose" type="button" aria-label="Hide song player">✕</button>
+<div class="media-box" id="mediaBox" aria-label="In-page song player">
+  <div class="media-head">
+    <span id="mediaLabel">♪ Playing inside page</span>
+    <button class="media-close" id="mediaClose" type="button" aria-label="Hide song player">✕</button>
   </div>
-  <div class="yt-frame-wrap" id="ytFrameWrap"></div>
+  <div class="media-frame-wrap" id="mediaFrameWrap"></div>
 </div>
 <div id="app"></div><div id="toast" role="status"></div>
 <script>
 (function(){
+var HOODIE_MAX_CHARS=15;
 function getBaseUrl(){
   return window.location.href.split('#')[0].split('?')[0];
 }
@@ -184,7 +188,7 @@ var D0={
   tc:"#ffffff",
   ts:100,
   t:"RIYA",
-  k:"I love you so much",
+  k:"WARM & COZY",
   i:"A winter surprise wrapped in red & blue 🧣❄️",
   f:0,
   a:"Riya",
@@ -204,7 +208,21 @@ function extractYouTubeId(url){
   return m&&m[1]?m[1]:"";
 }
 
-/* In-Page YouTube Player + Direct Audio + Built-In Romantic Melody */
+function extractSpotifyEmbedUrl(url){
+  var str=String(url||"").trim();
+  if(!str)return "";
+  var uriMatch=str.match(/^spotify:(track|playlist|album|episode|show):([A-Za-z0-9]+)$/i);
+  if(uriMatch){
+    return "https://open.spotify.com/embed/"+uriMatch[1].toLowerCase()+"/"+uriMatch[2]+"?utm_source=generator&theme=0";
+  }
+  var m=str.match(/open\.spotify\.com\/(?:intl-[a-z]{2,5}\/)?(track|playlist|album|episode|show)\/([A-Za-z0-9]+)/i);
+  if(m&&m[1]&&m[2]){
+    return "https://open.spotify.com/embed/"+m[1].toLowerCase()+"/"+m[2]+"?utm_source=generator&theme=0";
+  }
+  return "";
+}
+
+/* In-Page Spotify + YouTube + Direct MP3 Audio + Built-In Romantic Melody */
 var audioCtx=null,melodyTimer=null,audioEl=null,musicOn=false;
 var chords=[
   [261.63, 329.63, 392.00, 493.88],
@@ -218,8 +236,8 @@ function stopMusic(){
   musicOn=false;
   if(melodyTimer){clearInterval(melodyTimer);melodyTimer=null;}
   if(audioEl){try{audioEl.pause();}catch(e){}}
-  var box=$("ytBox"),fw=$("ytFrameWrap");
-  if(fw)fw.innerHTML="";
+  var box=$("mediaBox"),fw=$("mediaFrameWrap");
+  if(fw){fw.innerHTML="";fw.className="media-frame-wrap";}
   if(box)box.classList.remove("on");
   var btn=$("sndBtn");
   if(btn){btn.textContent="♪ Music: Off";btn.setAttribute("aria-pressed","false");}
@@ -263,12 +281,26 @@ function startMusic(){
   if(btn){btn.textContent="♪ Music: On";btn.setAttribute("aria-pressed","true");}
 
   var raw=(D.s||"").trim();
+  var spUrl=extractSpotifyEmbedUrl(raw);
+  if(spUrl){
+    var box=$("mediaBox"),fw=$("mediaFrameWrap"),lb=$("mediaLabel");
+    if(lb)lb.textContent="♪ Spotify inside page";
+    if(box && fw){
+      fw.className="media-frame-wrap is-sp";
+      fw.innerHTML='<iframe src="'+esc(spUrl)+'" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" title="Spotify song player"></iframe>';
+      box.classList.add("on");
+    }
+    return;
+  }
+
   var ytId=extractYouTubeId(raw);
   if(ytId){
-    var box=$("ytBox"),fw=$("ytFrameWrap");
-    if(box && fw){
-      fw.innerHTML='<iframe src="https://www.youtube.com/embed/'+encodeURIComponent(ytId)+'?autoplay=1&playsinline=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen title="Song player"></iframe>';
-      box.classList.add("on");
+    var box2=$("mediaBox"),fw2=$("mediaFrameWrap"),lb2=$("mediaLabel");
+    if(lb2)lb2.textContent="♪ YouTube inside page";
+    if(box2 && fw2){
+      fw2.className="media-frame-wrap is-yt";
+      fw2.innerHTML='<iframe src="https://www.youtube.com/embed/'+encodeURIComponent(ytId)+'?autoplay=1&playsinline=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen title="YouTube song player"></iframe>';
+      box2.classList.add("on");
     }
     return;
   }
@@ -291,7 +323,7 @@ document.addEventListener("click",function(e){
   if(!e.target)return;
   if(e.target.id==="sndBtn"){
     if(musicOn)stopMusic();else startMusic();
-  }else if(e.target.id==="ytClose"){
+  }else if(e.target.id==="mediaClose"){
     stopMusic();
   }
 });
@@ -300,14 +332,18 @@ var AB="abcdefghijklmnopqrstuvwxyz234567";
 function enc(o){var by=new TextEncoder().encode(JSON.stringify(o)),bits=0,v=0,s="";by.forEach(function(x){v=(v<<8)|x;bits+=8;while(bits>=5){s+=AB[(v>>>(bits-5))&31];bits-=5}v&=(1<<bits)-1});if(bits)s+=AB[(v<<(5-bits))&31];return"g-"+s}
 function dec(h){try{var s=h.slice(2),v=0,bits=0,out=[];for(var i=0;i<s.length;i++){var k=AB.indexOf(s[i]);if(k<0)return null;v=(v<<5)|k;bits+=5;if(bits>=8){out.push((v>>>(bits-8))&255);bits-=8;v&=(1<<bits)-1}}return JSON.parse(new TextDecoder().decode(new Uint8Array(out)))}catch(e){return null}}
 
+function capHoodieText(val){
+  return String(val||"").replace(/\r?\n/g," ").slice(0,HOODIE_MAX_CHARS);
+}
+
 function clean(o){
   var d=JSON.parse(JSON.stringify(D0)),S=function(x,n,f){return typeof x==="string"&&x?x.slice(0,n):f};
   d.h=/^#[0-9a-f]{6}$/i.test(o.h)?o.h:d.h;
   d.tc=/^#[0-9a-f]{6}$/i.test(o.tc)?o.tc:d.tc;
   var sc=parseInt(o.ts,10);
   d.ts=(!isNaN(sc)&&sc>=60&&sc<=160)?sc:100;
-  d.t=S(o.t,80,"");
-  d.k=S(o.k,300,d.k);
+  d.t=typeof o.t==="string"?capHoodieText(o.t):"";
+  d.k=typeof o.k==="string"?capHoodieText(o.k):d.k;
   d.i=S(o.i,240,d.i);
   d.f=(o.f|0)>=0&&(o.f|0)<3?(o.f|0):0;
   d.a=S(o.a,80,d.a);
@@ -337,67 +373,23 @@ function theme(){
   root.style.setProperty("--st",lum(D.h)>150?"#5c4352":"#f4f1ea");
 }
 
-/* Wraps & scales text strictly inside the hoodie torso bounds (svg width=400) */
-function wrapAndFitHoodieText(rawText, isBack, scalePct){
-  var txt=String(rawText||"").trim();
-  if(!txt)return[];
-  var maxTextWidth=isBack?146:136;
-  var baseSize=isBack?24:22;
+/* Clean, airy sizing inside the hoodie torso for up to 15 characters */
+function fitHoodieText(rawText, isBack, scalePct){
+  var txt=capHoodieText(rawText).trim();
+  if(!txt)return null;
+  var len=txt.length;
+  var baseSize=isBack?22:20;
+  var lengthAdjust=len>9?Math.max(0.66, 1-(len-9)*0.055):1;
   var userScale=(scalePct||100)/100;
-  var rawLines=txt.split(/\r?\n/);
-  var wrapped=[];
-
-  var estCharW=0.52;
-  var maxCharsPerLine=Math.max(6, Math.floor(maxTextWidth / (baseSize * estCharW)));
-
-  rawLines.forEach(function(para){
-    var words=para.split(/\s+/).filter(Boolean);
-    if(!words.length){wrapped.push("");return;}
-    var cur="";
-    words.forEach(function(w){
-      if(w.length>maxCharsPerLine){
-        if(cur){wrapped.push(cur);cur="";}
-        for(var i=0;i<w.length;i+=maxCharsPerLine){
-          wrapped.push(w.slice(i,i+maxCharsPerLine));
-        }
-        return;
-      }
-      var next=cur?(cur+" "+w):w;
-      if(next.length<=maxCharsPerLine){
-        cur=next;
-      }else{
-        if(cur)wrapped.push(cur);
-        cur=w;
-      }
-    });
-    if(cur)wrapped.push(cur);
-  });
-
-  var longestLine=wrapped.reduce(function(m,l){return Math.max(m,l.length)},1);
-  var widthFit=Math.min(1, maxTextWidth / Math.max(longestLine * baseSize * estCharW, 1));
-  var lineCount=Math.max(1, wrapped.length);
-  var lineCompress=lineCount>3?Math.max(0.55, 3/lineCount):1;
-  var fs=Math.max(8, Math.min(34, Math.round(baseSize * widthFit * lineCompress * userScale)));
-
-  var centerY=isBack?206:252;
-  var lineStep=fs*1.16;
-  var totalH=lineCount*lineStep;
-  var firstY=centerY - (totalH/2) + (fs*0.72);
-
-  return wrapped.map(function(line,idx){
-    return {
-      text:line,
-      y:Math.round(firstY + idx*lineStep),
-      fs:fs
-    };
-  });
+  var fs=Math.max(10, Math.min(28, Math.round(baseSize * lengthAdjust * userScale)));
+  var yPos=isBack?206:252;
+  return {text:txt, y:yPos, fs:fs};
 }
 
 function renderHoodieText(rawText, isBack, scalePct){
-  var items=wrapAndFitHoodieText(rawText, isBack, scalePct);
-  return items.map(function(it){
-    return '<text class="ct" x="200" y="'+it.y+'" style="font-size:'+it.fs+'px">'+esc(it.text)+'</text>';
-  }).join("");
+  var it=fitHoodieText(rawText, isBack, scalePct);
+  if(!it)return "";
+  return '<text class="ct" x="200" y="'+it.y+'" style="font-size:'+it.fs+'px">'+esc(it.text)+'</text>';
 }
 
 var BODY="M150 88C118 94 86 106 62 124C44 140 38 200 30 270L26 318Q26 330 40 330L80 332Q92 332 94 320L106 246C108 290 108 340 110 386Q110 394 120 394L280 394Q290 394 290 386C292 340 292 290 294 246L306 320Q308 332 320 332L360 330Q374 330 374 318L370 270C362 200 356 140 338 124C314 106 282 94 250 88Q200 112 150 88Z";
@@ -543,18 +535,20 @@ var app=$("app");
 function bind(id,fn){var e=$(id);if(e)e.addEventListener("click",fn)}
 function make(){
   theme();
-  var s=step,h='<div class="scr"><h1>Design her hoodie</h1><p class="sub">Make it, write as much as you want, then send her a link.</p><div class="dots">'+[0,1,2,3].map(function(i){return'<i class="'+(i===s?"on":"")+'"></i>'}).join("")+'</div>'+stage("M","",true)+'<div class="glass">';
+  var s=step,h='<div class="scr"><h1>Design her hoodie</h1><p class="sub">Make it, write your letter, then send her a link.</p><div class="dots">'+[0,1,2,3].map(function(i){return'<i class="'+(i===s?"on":"")+'"></i>'}).join("")+'</div>'+stage("M","",true)+'<div class="glass">';
   if(s===0){
     h+='<h2>Her hoodie</h2><p>Pick a hoodie colour, text colour, font, and size.</p>'+
        '<div class="sw" id="hc" style="margin-top:12px"></div>'+
-       '<label for="ct">Chest text</label><input type="text" id="ct" value="'+esc(D.t)+'">'+
+       '<label for="ct">Chest text</label><input type="text" id="ct" maxlength="15" value="'+esc(D.t)+'">'+
+       '<div class="meta-note"><span>Up to 15 characters</span><span id="ctCount">'+D.t.length+'/15</span></div>'+
        '<label>Text colour</label><div class="sw" id="tcc"></div>'+
        '<label for="tsz">Text size</label><input type="range" id="tsz" min="65" max="150" value="'+(D.ts||100)+'"><div class="scale-row"><span>Smaller</span><span id="tszVal">'+(D.ts||100)+'%</span><span>Bigger</span></div>'+
        '<label>Font</label><div class="ch" id="fn"></div>'+
-       '<label for="bt">Text on the back (stays inside the hoodie)</label><textarea id="bt" style="min-height:84px">'+esc(D.k)+'</textarea>';
+       '<label for="bt">Text on the back</label><input type="text" id="bt" maxlength="15" value="'+esc(D.k)+'">'+
+       '<div class="meta-note"><span>Up to 15 characters</span><span id="btCount">'+D.k.length+'/15</span></div>';
   }
   if(s===1)h+='<h2>Pick her charms</h2><p>She’ll drag these onto the front and back of the hoodie herself. Choose up to 12.</p><div class="pick" id="pk"></div>';
-  if(s===2)h+='<h2>Write to her</h2><p>Write as long or as short as you like—boxes expand automatically so nothing gets cut off.</p><label for="in">Opening line, what she sees first</label><input type="text" id="in" value="'+esc(D.i)+'"><label for="he">Her name</label><input type="text" id="he" value="'+esc(D.a)+'"><label for="hi">Your name</label><input type="text" id="hi" value="'+esc(D.b)+'"><label for="ms">Your letter (any length)</label><textarea id="ms" style="min-height:150px">'+esc(D.m)+'</textarea><label for="en">Your closing message (any length)</label><textarea id="en" style="min-height:110px">'+esc(D.e)+'</textarea><label for="sg">YouTube or audio link (plays right inside the page)</label><input type="text" id="sg" placeholder="https://youtu.be/... or https://.../song.mp3" value="'+esc(D.s)+'">';
+  if(s===2)h+='<h2>Write to her</h2><p>Write as long or as short as you like—boxes expand automatically so nothing gets cut off.</p><label for="in">Opening line, what she sees first</label><input type="text" id="in" value="'+esc(D.i)+'"><label for="he">Her name</label><input type="text" id="he" value="'+esc(D.a)+'"><label for="hi">Your name</label><input type="text" id="hi" value="'+esc(D.b)+'"><label for="ms">Your letter (any length)</label><textarea id="ms" style="min-height:150px">'+esc(D.m)+'</textarea><label for="en">Your closing message (any length)</label><textarea id="en" style="min-height:110px">'+esc(D.e)+'</textarea><label for="sg">Spotify, YouTube, or MP3 link (plays right inside the page)</label><input type="text" id="sg" placeholder="Spotify, YouTube, or https://.../song.mp3" value="'+esc(D.s)+'">';
   if(s===3)h+='<h2>Her gift is ready</h2><p>Send her the link. When she opens it, she’ll find the hoodie and your charms, ready to decorate.</p><input type="text" id="shareUrl" class="link-box" readonly style="display:none" onclick="this.select()">';
   h+='</div><div class="row">'+(s>0?'<button class="ghost" id="bk">Back</button>':'')+(s<3?'<button class="cta" id="nx">Next</button>':'<button class="cta" id="cp">Copy her gift link</button>')+'</div>'+(s===3?'<div class="row"><button class="ghost" id="pvw">See what she’ll see</button></div>':'')+'</div>';
   app.innerHTML=h;turns();
@@ -593,9 +587,21 @@ function make(){
       var v=$("tszVal");if(v)v.textContent=D.ts+"%";
       rs();
     });
-    $("ct").addEventListener("input",function(){D.t=this.value;rs()});
+    $("ct").addEventListener("input",function(){
+      var v=capHoodieText(this.value);
+      this.value=v;
+      D.t=v;
+      var cc=$("ctCount");if(cc)cc.textContent=v.length+"/15";
+      rs();
+    });
     $("ct").addEventListener("focus",function(){$("stM").classList.remove("bk");var lb=$("lbM");if(lb)lb.textContent="Front side"});
-    $("bt").addEventListener("input",function(){D.k=this.value;rs()});
+    $("bt").addEventListener("input",function(){
+      var v=capHoodieText(this.value);
+      this.value=v;
+      D.k=v;
+      var bc=$("btCount");if(bc)bc.textContent=v.length+"/15";
+      rs();
+    });
     $("bt").addEventListener("focus",function(){$("stM").classList.add("bk");var lb=$("lbM");if(lb)lb.textContent="Back side"});
 
     var fw=$("fn");
